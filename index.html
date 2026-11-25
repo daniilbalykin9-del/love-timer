@@ -952,7 +952,7 @@
       will-change: transform, opacity;
     }
 
-    /* === СЕРДЦЕ ИЗ СЛОВ — красивый фон === */
+    /* === СЕРДЦЕ ИЗ СЛОВ === */
     #heartWordsScreen {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -972,6 +972,73 @@
       width: 100%;
       height: 100%;
       touch-action: none;
+    }
+
+    /* === ГОЛУБЫЕ ГЛАЗА: ASCII-глаз → зум → сердце === */
+    #blueEyesScreen {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #010203;
+      z-index: 260;
+      display: none;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #blueEyesScreen.active { display: block; }
+    #blueAsciiCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+    }
+
+    .blue-back-btn {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #4facfe 0%, #00b4d8 100%);
+      border: 3px solid #ffffff;
+      color: white;
+      font-size: 30px;
+      font-weight: 900;
+      cursor: pointer;
+      z-index: 2147483647;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      margin: 0;
+      transition: transform 0.2s, box-shadow 0.3s;
+      box-shadow:
+        0 6px 24px rgba(0,0,0,0.5),
+        0 0 30px rgba(70, 180, 255, 0.8),
+        0 0 60px rgba(70, 180, 255, 0.5);
+      pointer-events: auto;
+      line-height: 1;
+      animation: blueBackPulse 1.8s ease-in-out infinite;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .blue-back-btn.show { display: flex; }
+    .blue-back-btn:active { transform: translateX(-50%) scale(0.85); }
+    @keyframes blueBackPulse {
+      0%, 100% {
+        box-shadow:
+          0 6px 24px rgba(0,0,0,0.5),
+          0 0 30px rgba(70, 180, 255, 0.8),
+          0 0 60px rgba(70, 180, 255, 0.5);
+      }
+      50% {
+        box-shadow:
+          0 6px 24px rgba(0,0,0,0.5),
+          0 0 45px rgba(70, 180, 255, 1),
+          0 0 90px rgba(70, 180, 255, 0.7);
+      }
     }
 
     @media (max-height: 700px) {
@@ -1019,6 +1086,9 @@
     </button>
     <button type="button" class="reset-btn" id="openHeartWords" style="background: rgba(70,130,180,0.35); border-color: rgba(100,180,255,0.7);">
       💗 Сердце из слов
+    </button>
+    <button type="button" class="reset-btn" id="openBlueEyes" style="background: rgba(70,160,220,0.40); border-color: rgba(100,200,255,0.8);">
+      💙 Голубые глаза
     </button>
     <button type="button" class="reset-btn" id="resetBtn">🔄 Сбросить счётчик</button>
 
@@ -1093,6 +1163,12 @@
     <canvas id="heartCanvas"></canvas>
   </div>
 
+  <!-- === ГОЛУБЫЕ ГЛАЗА: ASCII-глаз → зум → сердце === -->
+  <div id="blueEyesScreen">
+    <button type="button" class="blue-back-btn" id="blueEyesBack">←</button>
+    <canvas id="blueAsciiCanvas"></canvas>
+  </div>
+
   <!-- ФИНАЛЬНЫЙ ЭКРАН -->
   <div class="final-screen" id="finalScreen">
     <div class="final-heart">❤️</div>
@@ -1118,11 +1194,48 @@
     <source src="love_you.mp3" type="audio/mpeg">
   </audio>
 
+  <audio id="blueMusic" loop preload="auto" playsinline webkit-playsinline>
+    <source src="blue_eyes.mp3" type="audio/mpeg">
+  </audio>
+
   <script>
     if (window.Telegram && window.Telegram.WebApp) {
       const tg = window.Telegram.WebApp;
       tg.ready();
       tg.expand();
+    }
+
+    /* ============================================================
+       БЕЗОПАСНЫЕ МАТЕМАТИЧЕСКИЕ ФУНКЦИИ
+       Защита от NaN/Infinity/отрицательных оснований.
+       ============================================================ */
+    function clamp(v, lo, hi) {
+      if (!isFinite(v)) return lo;
+      return v < lo ? lo : (v > hi ? hi : v);
+    }
+    function safeExp(x) {
+      if (!isFinite(x)) return 0;
+      if (x > 30) x = 30;
+      if (x < -30) x = -30;
+      return Math.exp(x);
+    }
+    function safePow(base, exp) {
+      if (!isFinite(base) || !isFinite(exp)) return 0;
+      if (base < 0 && Math.abs(exp - Math.round(exp)) > 1e-9) return 0;
+      const r = Math.pow(base, exp);
+      return isFinite(r) ? r : 0;
+    }
+    function safeCbrt(x) {
+      if (!isFinite(x)) return 0;
+      return Math.cbrt(x);
+    }
+    function safeSqrt(x) {
+      if (!isFinite(x) || x < 0) return 0;
+      return Math.sqrt(x);
+    }
+    function safeDiv(a, b) {
+      if (!isFinite(a) || !isFinite(b) || Math.abs(b) < 1e-12) return 0;
+      return a / b;
     }
 
     const memoryFallback = {};
@@ -1617,10 +1730,12 @@
     const music = document.getElementById('bgMusic');
     const musicBtn = document.getElementById('musicBtn');
     const heartMusic = document.getElementById('heartMusic');
+    const blueMusic = document.getElementById('blueMusic');
     let musicStarted = false;
     let musicOn = safeStorage.get('musicOn') !== 'false';
     music.volume = 0.25;
     heartMusic.volume = 0.4;
+    blueMusic.volume = 0.4;
 
     function updateMusicIcon() { musicBtn.textContent = musicOn ? '🔊' : '🔇'; }
     updateMusicIcon();
@@ -2013,7 +2128,7 @@
     backBtn.addEventListener('click', closePage2);
 
     // ============================================================
-    // 💗 СЕРДЦЕ ИЗ СЛОВ (v7 — одинаково на телефоне и компе)
+    // 💗 СЕРДЦЕ ИЗ СЛОВ
     // ============================================================
     const heartWordsScreen = document.getElementById('heartWordsScreen');
     const heartWordsBack = document.getElementById('heartWordsBack');
@@ -2021,13 +2136,15 @@
     const hctx = heartCanvas.getContext('2d', { alpha: false });
 
     const HEART_WORDS = ['love you', 'Love You', 'LOVE YOU'];
-
     const HEART_COLORS = [
-      '#FF6B9D', '#FF8FB1', '#FFB6C1', '#FFD700',
-      '#FFC0CB', '#C44569', '#E91E63', '#87CEEB'
+      '#FF6B9D', '#FF8FB1', '#FFB6C1', '#FFD700', '#FFC0CB', '#C44569', '#E91E63', '#87CEEB'
     ];
 
     const HEART_IS_MOBILE = isSmallScreen || isLowPower;
+    const OUTLINE_COUNT = HEART_IS_MOBILE ? 110 : 180;
+    const FILL_COUNT = HEART_IS_MOBILE ? 90 : 150;
+    const MIN_GAP_OUTLINE = HEART_IS_MOBILE ? 30 : 22;
+    const MIN_GAP_FILL = HEART_IS_MOBILE ? 40 : 32;
     const FRAMES_PER_STEP = 2.2;
     const FILL_FRAMES_PER_STEP = 1.6;
     const TARGET_FPS = HEART_IS_MOBILE ? 40 : 60;
@@ -2035,28 +2152,7 @@
 
     let HEART_W = window.innerWidth;
     let HEART_H = window.innerHeight;
-    let HEART_SCALE = 1;
-    let HEART_WORD_SIZE = 17;
-
-    function heartCalcScale() {
-      const maxByWidth = HEART_W / 36;
-      const maxByHeight = HEART_H / 42;
-      HEART_SCALE = Math.min(maxByWidth, maxByHeight) * 0.92;
-      HEART_WORD_SIZE = Math.max(11, Math.min(20, HEART_SCALE * 0.85));
-    }
-
-    function getParticleCounts() {
-      const contourLength = 2 * Math.PI * 11 * HEART_SCALE;
-      const wordsOnContour = Math.floor(contourLength / (HEART_WORD_SIZE * 0.85));
-      const outlineCount = Math.max(160, Math.min(360, wordsOnContour * 2));
-      const fillCount = Math.floor(outlineCount * 0.7);
-      return { outlineCount, fillCount };
-    }
-
-    let OUTLINE_COUNT = 200;
-    let FILL_COUNT = 140;
-    let MIN_GAP_OUTLINE = 14;
-    let MIN_GAP_FILL = 20;
+    let HEART_SCALE = Math.min(HEART_W, HEART_H) / 64;
 
     function heartResize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2067,12 +2163,7 @@
       heartCanvas.style.width = HEART_W + 'px';
       heartCanvas.style.height = HEART_H + 'px';
       hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      heartCalcScale();
-      const counts = getParticleCounts();
-      OUTLINE_COUNT = counts.outlineCount;
-      FILL_COUNT = counts.fillCount;
-      MIN_GAP_OUTLINE = HEART_WORD_SIZE * 0.75;
-      MIN_GAP_FILL = HEART_WORD_SIZE * 1.05;
+      HEART_SCALE = Math.min(HEART_W, HEART_H) / 64;
     }
     heartResize();
     window.addEventListener('resize', heartResize);
@@ -2205,7 +2296,7 @@
       const particles = [];
       const placed = [];
       let attempts = 0;
-      const maxAttempts = FILL_COUNT * 100;
+      const maxAttempts = FILL_COUNT * 80;
       while (particles.length < FILL_COUNT && attempts < maxAttempts) {
         attempts++;
         const t = Math.random() * 2 * Math.PI;
@@ -2304,7 +2395,7 @@
       hctx.shadowBlur = 0;
 
       hctx.save();
-      hctx.font = `bold ${HEART_WORD_SIZE}px Arial, sans-serif`;
+      hctx.font = 'bold 17px Arial, sans-serif';
       hctx.textAlign = 'center';
       hctx.textBaseline = 'middle';
 
@@ -2354,19 +2445,8 @@
         const alphaText = easeOut;
         const cx = HEART_W / 2;
         const cy = HEART_H / 2 + Math.min(HEART_W, HEART_H) / 40;
+        const baseFont = Math.min(HEART_W / 4, HEART_H / 5, 110);
 
-        // 📐 «Love You» в Georgia (bold) занимает ~3.3 × размер шрифта по ширине
-        // Ограничиваем по фактической ширине текста с запасом
-        const SAFE_WIDTH = HEART_W * 0.85;   // максимум 85% ширины экрана
-        const MAX_FONT = 90;
-        let baseFont = Math.min(HEART_W / 3.3, HEART_H / 6, MAX_FONT);
-        // Финальная проверка: если слово всё ещё шире безопасной ширины — уменьшаем
-        hctx.font = `bold ${baseFont}px Georgia, serif`;
-        const measured = hctx.measureText('Love You').width;
-        if (measured > SAFE_WIDTH) {
-          baseFont = baseFont * (SAFE_WIDTH / measured);
-        }
-        baseFont = Math.max(28, baseFont);
         hctx.save();
         hctx.textAlign = 'center';
         hctx.textBaseline = 'middle';
@@ -2386,93 +2466,43 @@
         hctx.shadowColor = '#FFFFFF';
         hctx.shadowBlur = 25;
         hctx.fillText('Love You', 0, 0);
+
         hctx.restore();
       }
     }
 
-    function onHeartTouch(e) {
-      e.preventDefault();
-      const t = e.touches && e.touches[0] ? e.touches[0] : e;
-      const x = t.clientX;
-      const y = t.clientY;
-      for (let i = 0; i < 14; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 1.5 + Math.random() * 4;
-        heartBursts.push({
-          x, y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: 1,
-          color: HEART_COLORS[(Math.random() * HEART_COLORS.length) | 0],
-          size: 2 + Math.random() * 3
-        });
-      }
-      for (let i = 0; i < 6; i++) {
-        const el = document.createElement('div');
-        el.className = 'burst-heart';
-        el.textContent = ['❤️', '💖', '💕', '💗'][(Math.random() * 4) | 0];
-        el.style.left = x + 'px';
-        el.style.top = y + 'px';
-        el.style.fontSize = (18 + Math.random() * 14) + 'px';
-        el.style.transform = 'translate(-50%, -50%)';
-        el.style.opacity = '1';
-        el.style.transition = 'transform 1.4s cubic-bezier(0.2, 0.8, 0.4, 1), opacity 1.4s ease-out';
-        document.body.appendChild(el);
-        const dx = (Math.random() - 0.5) * 160;
-        const dy = -80 - Math.random() * 120;
-        requestAnimationFrame(() => {
-          el.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${Math.random() * 360}deg) scale(1.4)`;
-          el.style.opacity = '0';
-        });
-        setTimeout(() => el.remove(), 1500);
-      }
-      if (window.Telegram && window.Telegram.WebApp) window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+    function startHeartAnimation() {
+      heartFrame = 0;
+      heartLastTime = 0;
+      heartCenterShown = false;
+      heartCenterTime = 0;
+      heartBursts = [];
+      heartFinalSalute = false;
+      heartFillStartFrame = initHeartParticles();
+      buildBackground();
+      if (heartAnimId) cancelAnimationFrame(heartAnimId);
+      heartAnimId = requestAnimationFrame(drawHeart);
     }
 
-    heartCanvas.addEventListener('touchstart', onHeartTouch, { passive: false });
-    heartCanvas.addEventListener('mousedown', onHeartTouch);
+    function stopHeartAnimation() {
+      if (heartAnimId) cancelAnimationFrame(heartAnimId);
+      heartAnimId = null;
+    }
 
     function openHeartWords() {
       music.pause();
       heartWordsScreen.classList.add('active');
       heartWordsBack.classList.add('show');
-
-      heartFrame = 0;
-      heartLastTime = 0;
-      heartCenterShown = false;
-      heartCenterTime = 0;
-      heartFinalSalute = false;
-      heartBursts = [];
-
-      heartResize();
-      heartFillStartFrame = initHeartParticles();
-      buildBackground();
-
-      hctx.fillStyle = '#050208';
-      hctx.fillRect(0, 0, HEART_W, HEART_H);
-
-      if (heartAnimId) cancelAnimationFrame(heartAnimId);
-      heartAnimId = requestAnimationFrame(drawHeart);
-
       heartMusic.currentTime = 0;
-      heartMusic.play().catch(() => {
-        const resumeOnTap = () => {
-          heartMusic.play().catch(() => {});
-          document.removeEventListener('touchstart', resumeOnTap);
-          document.removeEventListener('click', resumeOnTap);
-        };
-        document.addEventListener('touchstart', resumeOnTap, { once: true, passive: true });
-        document.addEventListener('click', resumeOnTap, { once: true });
-      });
-
-      if (window.Telegram && window.Telegram.WebApp) window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+      heartMusic.volume = 0.4;
+      heartMusic.play().catch(() => {});
+      startHeartAnimation();
     }
 
     function closeHeartWords() {
+      stopHeartAnimation();
       heartWordsScreen.classList.remove('active');
       heartWordsBack.classList.remove('show');
-      if (heartAnimId) { cancelAnimationFrame(heartAnimId); heartAnimId = null; }
-      heartBursts = [];
       heartMusic.pause();
       heartMusic.currentTime = 0;
       if (musicOn && musicStarted) music.play().catch(() => {});
@@ -2480,6 +2510,985 @@
 
     document.getElementById('openHeartWords').addEventListener('click', openHeartWords);
     heartWordsBack.addEventListener('click', closeHeartWords);
+
+    // ============================================================
+    // 💙 ГОЛУБЫЕ ГЛАЗА — ASCII-глаз → зум в зрачок → сердце
+    //    (перенос eye.py, все Math.exp/pow обёрнуты в safe*)
+    // ============================================================
+    const blueEyesScreen = document.getElementById('blueEyesScreen');
+    const blueEyesBack = document.getElementById('blueEyesBack');
+    const blueAsciiCanvas = document.getElementById('blueAsciiCanvas');
+    const bac = blueAsciiCanvas.getContext('2d', { alpha: false });
+
+    const T_OPEN = 0.9;
+    const T_OPEN_D = 2.4;
+    const T_BLINK = 4.0;
+    const T_Z0 = 5.4;
+    const T_ZD = 28.0;
+    const ZEND = 14.0;
+    const T_SPACE = T_Z0 + T_ZD;
+    const T_HEART = T_Z0 + 3.5;
+    const T_HEART_D = 26.0;
+
+    const WO = 0.78;
+    const HU = 0.30, HL = 0.20;
+    const RI = 0.27;
+    const RP0 = 0.098;
+    const GS0 = 0.085;
+
+    const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+    const NR = RAMP.length - 1;
+    const CIDX = {};
+    for (let i = 0; i < RAMP.length; i++) CIDX[RAMP[i]] = i;
+
+    function makeRng(seed) {
+      let s = seed >>> 0;
+      return function () {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+    const rng = makeRng(5);
+
+    function ss(a, b, x) {
+      const t = clamp((x - a) / (b - a), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function ease(t) {
+      t = clamp(t, 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function zp(t) {
+      return ease((t - T_Z0) / T_ZD);
+    }
+    function mix(a, b, k) {
+      return a + (b - a) * k;
+    }
+
+    let CWp, CHp, ROWSp, COLSp, Wp, Hp, GWp, GHp;
+    let Xg, Yg, RSg, XCg, YCg, RSCg, HSCg;
+    const ASPECT = 1.40;
+    const SS = 2;
+
+    function initAscii(w, h) {
+      const fontSize = Math.max(7, Math.min(11, Math.round(Math.min(w, h) / 90)));
+      CWp = fontSize * 0.62;
+      CHp = fontSize * 1.12;
+      const maxCols = Math.floor(w / CWp);
+      const maxRows = Math.floor(h / CHp);
+      let cols = maxCols;
+      let rows = Math.round(cols / ASPECT);
+      if (rows > maxRows) {
+        rows = maxRows;
+        cols = Math.round(rows * ASPECT);
+      }
+      cols = cols - (cols % 2);
+      rows = rows - (rows % 2);
+      COLSp = cols;
+      ROWSp = rows;
+      Wp = COLSp * CWp;
+      Hp = ROWSp * CHp;
+      GWp = COLSp * SS;
+      GHp = ROWSp * SS;
+
+      const offX = (w - Wp) / 2;
+      const offY = (h - Hp) / 2;
+
+      Xg = new Float32Array(GWp);
+      Yg = new Float32Array(GHp);
+      for (let i = 0; i < GWp; i++) {
+        const xs = (i + 0.5) * (CWp / SS);
+        Xg[i] = (xs - Wp / 2) / Hp;
+      }
+      for (let j = 0; j < GHp; j++) {
+        const ys = (j + 0.5) * (CHp / SS);
+        Yg[j] = (ys - Hp / 2) / Hp;
+      }
+      RSg = new Float32Array(GWp * GHp);
+      for (let j = 0; j < GHp; j++) {
+        for (let i = 0; i < GWp; i++) {
+          RSg[j * GWp + i] = Math.sqrt(Xg[i] * Xg[i] + Yg[j] * Yg[j]);
+        }
+      }
+      XCg = new Float32Array(COLSp);
+      YCg = new Float32Array(ROWSp);
+      for (let c = 0; c < COLSp; c++) {
+        const cx = (c + 0.5) * CWp;
+        XCg[c] = (cx - Wp / 2) / Hp;
+      }
+      for (let r = 0; r < ROWSp; r++) {
+        const cy = (r + 0.5) * CHp;
+        YCg[r] = (cy - Hp / 2) / Hp;
+      }
+      RSCg = new Float32Array(COLSp * ROWSp);
+      for (let r = 0; r < ROWSp; r++) {
+        for (let c = 0; c < COLSp; c++) {
+          const x = XCg[c], y = YCg[r];
+          RSCg[r * COLSp + c] = Math.sqrt(x * x + y * y);
+        }
+      }
+      HSCg = new Float32Array(COLSp * ROWSp);
+      for (let r = 0; r < ROWSp; r++) {
+        for (let c = 0; c < COLSp; c++) {
+          const hh = ((r * 73856093) ^ (c * 19349663) ^ 0x5bd1e995) >>> 0;
+          HSCg[r * COLSp + c] = (hh % 1009) / 1009;
+        }
+      }
+      blueAsciiCanvas.width = Math.round(w);
+      blueAsciiCanvas.height = Math.round(h);
+      blueAsciiCanvas.style.width = w + 'px';
+      blueAsciiCanvas.style.height = h + 'px';
+      bac.setTransform(1, 0, 0, 1, 0, 0);
+      bac.fillStyle = '#010203';
+      bac.fillRect(0, 0, w, h);
+      bac.font = `bold ${fontSize}px "Courier New", Consolas, monospace`;
+      bac.textAlign = 'center';
+      bac.textBaseline = 'middle';
+      initAscii.offX = offX;
+      initAscii.offY = offY;
+      initAscii.fontSize = fontSize;
+    }
+
+    function tex2d(n, grids) {
+      const out = new Float32Array(n * n);
+      let amp = 1.0;
+      for (const g of grids) {
+        const base = new Float32Array(g * g);
+        for (let i = 0; i < g * g; i++) base[i] = rng();
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            const gx = x * g / n;
+            const gy = y * g / n;
+            const x0 = Math.floor(gx) % g;
+            const y0 = Math.floor(gy) % g;
+            const x1 = (x0 + 1) % g;
+            const y1 = (y0 + 1) % g;
+            const fx = gx - Math.floor(gx);
+            const fy = gy - Math.floor(gy);
+            const v = base[y0 * g + x0] * (1 - fx) * (1 - fy) +
+                      base[y0 * g + x1] * fx * (1 - fy) +
+                      base[y1 * g + x0] * (1 - fx) * fy +
+                      base[y1 * g + x1] * fx * fy;
+            out[y * n + x] += amp * v;
+          }
+        }
+        amp *= 0.55;
+      }
+      let mean = 0;
+      for (let i = 0; i < out.length; i++) mean += out[i];
+      mean /= out.length;
+      let sq = 0;
+      for (let i = 0; i < out.length; i++) { const d = out[i] - mean; sq += d * d; }
+      const std = Math.sqrt(sq / out.length) + 1e-9;
+      for (let i = 0; i < out.length; i++) {
+        out[i] = clamp(0.5 + (out[i] - mean) / (std * 4), 0, 1);
+      }
+      return { data: out, n };
+    }
+
+    function bil(tex, u, v) {
+      const n = tex.n, d = tex.data;
+      let u0 = Math.floor(u), v0 = Math.floor(v);
+      const fu = u - u0, fv = v - v0;
+      const i0 = ((u0 % n) + n) % n;
+      const j0 = ((v0 % n) + n) % n;
+      const i1 = (i0 + 1) % n;
+      const j1 = (j0 + 1) % n;
+      return (d[j0 * n + i0] * (1 - fu) + d[j0 * n + i1] * fu) * (1 - fv) +
+             (d[j1 * n + i0] * (1 - fu) + d[j1 * n + i1] * fu) * fv;
+    }
+
+    const TS = tex2d(256, [6, 20, 64]);
+    const TG = tex2d(256, [8, 24, 64]);
+    const TW = new Float32Array(128 * 128);
+    for (let i = 0; i < TW.length; i++) TW[i] = rng();
+    const TWtex = { data: TW, n: 128 };
+    const _tv = tex2d(128, [5, 12, 30]);
+    const TV = { data: new Float32Array(_tv.data.length), n: _tv.n };
+    for (let i = 0; i < TV.data.length; i++) TV.data[i] = 1 - Math.abs(2 * _tv.data[i] - 1);
+    const _tv2 = tex2d(128, [3, 7, 16]);
+    const TV2 = { data: new Float32Array(_tv2.data.length), n: _tv2.n };
+    for (let i = 0; i < TV2.data.length; i++) TV2.data[i] = 1 - Math.abs(2 * _tv2.data[i] - 1);
+
+    function noise1d(n, g) {
+      const base = new Float32Array(g);
+      for (let i = 0; i < g; i++) base[i] = rng();
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const idx = i * g / n;
+        const i0 = Math.floor(idx) % g;
+        const i1 = (i0 + 1) % g;
+        const f = idx - Math.floor(idx);
+        const ff = f * f * (3 - 2 * f);
+        out[i] = base[i0] * (1 - ff) + base[i1] * ff;
+      }
+      return out;
+    }
+    function normArr(a, k = 4) {
+      let mean = 0;
+      for (let i = 0; i < a.length; i++) mean += a[i];
+      mean /= a.length;
+      let sq = 0;
+      for (let i = 0; i < a.length; i++) { const d = a[i] - mean; sq += d * d; }
+      const std = Math.sqrt(sq / a.length) + 1e-9;
+      for (let i = 0; i < a.length; i++) {
+        a[i] = clamp(0.5 + (a[i] - mean) / (std * k), 0, 1);
+      }
+      return a;
+    }
+
+    const NA = 2048;
+    const _a1 = noise1d(NA, 900), _a2 = noise1d(NA, 300), _a3 = noise1d(NA, 120);
+    const A1 = normArr(_a1.map((v, i) => v * 0.5 + _a2[i] * 0.3 + _a3[i] * 0.2), 3);
+    const _b1 = noise1d(NA, 700), _b2 = noise1d(NA, 200), _b3 = noise1d(NA, 80);
+    const A2 = normArr(_b1.map((v, i) => v * 0.5 + _b2[i] * 0.3 + _b3[i] * 0.2), 3);
+    const A3 = normArr(noise1d(NA, 13), 3);
+    const A4 = normArr(noise1d(NA, 48), 3);
+
+    const NS = 1600;
+    const SX = new Float32Array(NS);
+    const SY = new Float32Array(NS);
+    const SD = new Float32Array(NS);
+    const SB = new Float32Array(NS);
+    const SCOL = new Float32Array(NS * 3);
+    const SPH = new Float32Array(NS);
+    const SF = new Float32Array(NS);
+    for (let i = 0; i < NS; i++) {
+      SX[i] = rng() * 2 - 1;
+      SY[i] = rng() * 2 - 1;
+      SD[i] = 0.06 + rng() * 0.94;
+      SB[i] = 0.10 + 0.90 * Math.pow(rng(), 3.5);
+      const tm = rng();
+      const t1 = Math.pow(tm, 1.5);
+      SCOL[i*3]   = mix(0.55, 0.85, t1);
+      SCOL[i*3+1] = mix(0.78, 0.90, t1);
+      SCOL[i*3+2] = mix(1.0, 0.95, t1);
+      SPH[i] = rng() * 6.28;
+      SF[i] = 1.0 + rng() * 2.5;
+    }
+
+    const GZ = [[0, 0, 0]];
+    let _tc = 1.7;
+    const _gr = makeRng(4);
+    while (_tc < 40) {
+      GZ.push([_tc, (_gr() * 2 - 1) * 0.045, (_gr() * 2 - 1) * 0.021]);
+      _tc += 0.9 + _gr() * 1.5;
+    }
+
+    const _lr = makeRng(21);
+    const UP_L = [];
+    for (let i = 0; i < 40; i++) {
+      UP_L.push([-0.92 + 1.84 * i / 39, 0.92 + _lr() * 0.16]);
+    }
+    const LO_L = [];
+    for (let i = 0; i < 18; i++) {
+      LO_L.push([-0.70 + 1.40 * i / 17, 0.90 + _lr() * 0.20]);
+    }
+
+    function blinkC(t, tb = T_BLINK) {
+      const d = t - tb;
+      if (d < 0 || d > 0.36) return 0;
+      if (d < 0.09) return ease(d / 0.09);
+      if (d < 0.12) return 1;
+      return 1 - ease((d - 0.12) / 0.24);
+    }
+    function lidOpen(t) {
+      let k = ease((t - T_OPEN) / T_OPEN_D);
+      k = k * (1 + 0.035 * Math.sin(Math.PI * k));
+      return Math.min(1, k) * (1 - 0.985 * blinkC(t));
+    }
+    function gaze(t) {
+      let prev = [0, 0], cur = [0, 0], te = 0;
+      for (const gz of GZ) {
+        if (gz[0] <= t) { prev = cur; cur = [gz[1], gz[2]]; te = gz[0]; }
+        else break;
+      }
+      const k = ease((t - te) / 0.09);
+      let gx = prev[0] + (cur[0] - prev[0]) * k;
+      let gy = prev[1] + (cur[1] - prev[1]) * k;
+      gx += 0.003 * Math.sin(t * 1.3);
+      gy += 0.002 * Math.sin(t * 1.1 + 1);
+      const amp = 1 - ease((t - T_Z0) / 2.5);
+      gy -= 0.03 * blinkC(t);
+      return [gx * amp, gy * amp];
+    }
+
+    function lidEdgesScalar(u0, ou) {
+      const s = u0 / WO;
+      const wu = s < -0.12 ? 0.88 : 1.12;
+      const cu = safePow(Math.max(0, 1 - safePow((s + 0.12) / wu, 2)), 0.8);
+      const cl = safePow(Math.max(0, 1 - safePow(s - 0.08, 2)), 0.9);
+      const vc = 0.03 * cl;
+      const vl = vc + (HL * cl - vc) * (0.35 + 0.65 * ou);
+      const vu = vl + (-HU * cu - vl) * ou;
+      return [vu, vl, cu, cl];
+    }
+
+    function heartNebula(xs, ys, sz, hm, t) {
+      const hx = safeDiv(xs, sz);
+      const hy = safeDiv(-ys, sz);
+      const nC = bil(TG, hx * 16 + 400, hy * 16 + 100);
+      const nD = bil(TG, hx * 16 + 90, hy * 16 + 530);
+      const nA = bil(TG, hx * 42 + 300, hy * 42 + 700 + t * 0.8);
+      const nB = bil(TG, hx * 110 + 80, hy * 110 + 200);
+      const wob = 1 - 0.65 * hm;
+      const hxw = hx + wob * 0.40 * (nC - 0.5) + 0.05 * (nA - 0.5);
+      const hyw = hy + wob * 0.40 * (nD - 0.5) + 0.05 * (nA - 0.5);
+      const qc = safeDiv(safeSqrt(hxw * hxw + hyw * hyw), 0.80) - 1.0;
+      const hyh = hyw + 0.12;
+      const fh = safePow(hxw * hxw + hyh * hyh - 1.0, 3) - hxw * hxw * safePow(hyh, 3);
+      const qh = 0.5 * safeCbrt(fh);
+      const q = qc * (1 - hm) + qh * hm;
+      const ins = clamp(safeDiv(-q, (0.80 - 0.35 * hm)), 0, 1);
+      const k = 3.0 + 2.5 * hm;
+      const qc10 = clamp(q, 0, 10);
+      const body = q < 0 ? 0.50 + 0.50 * safeSqrt(ins) : safeExp(-qc10 * k) * 0.50;
+      const tex = 1 + (0.62 + 0.80 * nB - 1) * 0.8;
+      const deep  = [0.10, 0.35, 0.75];
+      const light = [0.55, 0.85, 1.00];
+      const t3 = safePow(ins, 0.8);
+      const hcolR = mix(deep[0], light[0], t3);
+      const hcolG = mix(deep[1], light[1], t3);
+      const hcolB = mix(deep[2], light[2], t3);
+      let cr = body * tex * hcolR;
+      let cg = body * tex * hcolG;
+      let cb = body * tex * hcolB;
+
+      const halo = safeExp(-qc10 * 1.6) * 0.20 * (0.5 + nA) * (q > 0 ? 1 : 0);
+      cr += halo * 0.30; cg += halo * 0.55; cb += halo * 0.95;
+
+      const rim = safeExp(-safePow((q + 0.04) / 0.14, 2));
+      const rid = clamp((bil(TV, hxw * 120 + 50, hyw * 120 + 300 + t * 0.6) - 0.86) * 7, 0, 1);
+      cr += rim * (0.20 + 0.9 * rid) * (0.5 + nA) * 0.35;
+      cg += rim * (0.20 + 0.9 * rid) * (0.5 + nA) * 0.75;
+      cb += rim * (0.20 + 0.9 * rid) * (0.5 + nA) * 1.0;
+      cr += rid * clamp(-q, 0, 1) * 0.10;
+      cg += rid * clamp(-q, 0, 1) * 0.30;
+      cb += rid * clamp(-q, 0, 1) * 0.55;
+      return [cr, cg, cb];
+    }
+
+    function eyeScenePoint(u, v, z, ou, gx, gy, Rp, sp, iz, px) {
+      const pm_u = u - gx;
+      const pm_v = v - gy;
+      const r = Math.sqrt(pm_u * pm_u + pm_v * pm_v);
+      const near = z < 3.4;
+
+      const ang01 = ((Math.atan2(pm_v, pm_u) / (2 * Math.PI)) % 1 + 1) % 1;
+      const ia = (ang01 * NA) | 0;
+      const rn = clamp(safeDiv(r - Rp, RI - Rp), 0, 1.3);
+      const rb = rn * 14;
+      const i0 = Math.floor(rb);
+      const fr = rb - i0;
+      const fib = 0.55 * A1[ia] + 0.45 * (A2[(ia + i0 * 131) % NA] * (1 - fr) + A2[(ia + (i0 + 1) * 131) % NA] * fr);
+      const zig = Math.abs((ang01 * 34) % 1 - 0.5) * 2 - 0.5;
+      const cr = 0.34 + 0.20 * (A3[ia] - 0.5) + 0.035 * zig;
+      const mm = ss(-0.10, 0.22, rn - cr);
+      const cLight = [0.40, 0.75, 1.00];
+      const cDeep  = [0.02, 0.18, 0.45];
+      let irR = mix(cLight[0], cDeep[0], mm);
+      let irG = mix(cLight[1], cDeep[1], mm);
+      let irB = mix(cLight[2], cDeep[2], mm);
+      const gain = 0.45 + 1.05 * fib;
+      irR *= gain; irG *= gain; irB *= gain;
+      const limb = safeExp(-safePow(safeDiv(rn - cr, 0.07), 2)) * (0.2 + fib);
+      irR += 0.10 * limb; irG += 0.20 * limb; irB += 0.35 * limb;
+      const cry = (A4[ia] > 0.72) ? ss(0.65, 0.18, rn) : 0;
+      const cryK = 1 - 0.55 * cry;
+      irR *= cryK; irG *= cryK; irB *= cryK;
+      const edgeK = 1 - 0.82 * ss(0.62, 1.0, rn);
+      irR *= edgeK; irG *= edgeK; irB *= edgeK;
+      const innerK = 0.55 + 0.45 * ss(0, 0.07, rn);
+      irR *= innerK; irG *= innerK; irB *= innerK;
+
+      let du_in = 1e9, dl_in = 1e9, s = 0, cu = 0, cl = 0, vu = 0, vl = 0, vt = 0;
+      if (near) {
+        s = u / WO;
+        const sa = clamp(s, -1.3, 1.3);
+        const wu = sa < -0.12 ? 0.88 : 1.12;
+        cu = safePow(Math.max(0, 1 - safePow((sa + 0.12) / wu, 2)), 0.8);
+        cl = safePow(Math.max(0, 1 - safePow(sa - 0.08, 2)), 0.9);
+        vt = v + 0.055 * s;
+        const vc = 0.03 * cl;
+        vl = vc + (HL * cl - vc) * (0.35 + 0.65 * ou);
+        vu = vl + (-HU * cu - vl) * ou;
+        du_in = vt - vu;
+        dl_in = vl - vt;
+        const kk = 0.30 + 0.70 * ss(0, 0.16, du_in);
+        irR *= kk; irG *= kk; irB *= kk;
+      }
+
+      let inR, inG, inB;
+      if (near) {
+        const cw = ss(0.40, 0.95, Math.abs(s));
+        const sh = (0.38 + 0.62 * ss(0, 0.22, du_in)) *
+                   (0.72 + 0.28 * ss(0, 0.10, dl_in)) *
+                   (1 - 0.30 * cw);
+        let sclR = 0.80 * sh, sclG = 0.82 * sh, sclB = 0.86 * sh;
+        sclR = mix(sclR, 0.70 * sh, cw * 0.35);
+        sclG = mix(sclG, 0.80 * sh, cw * 0.35);
+        sclB = mix(sclB, 0.95 * sh, cw * 0.35);
+        const vein = clamp((bil(TV2, u * 85 + 40, v * 85 + 70) - 0.925) * 14, 0, 1) *
+                     (0.25 + 0.75 * cw) * ss(0.12, 0.32, Math.abs(pm_u));
+        sclR = mix(sclR, 0.30, vein * 0.65);
+        sclG = mix(sclG, 0.55, vein * 0.65);
+        sclB = mix(sclB, 0.85, vein * 0.65);
+        const im = clamp(safeDiv(RI - r, 1.6 * px) + 0.5, 0, 1);
+        inR = mix(sclR, irR, im);
+        inG = mix(sclG, irG, im);
+        inB = mix(sclB, irB, im);
+      } else {
+        inR = irR; inG = irG; inB = irB;
+      }
+
+      const Rps = Rp * z;
+      const rHere = Math.sqrt(u * u + v * v);
+      const vig = 0.25 + 0.75 * ss(0, 0.30 * Rps, Rps - rHere);
+      const pmMask = clamp(safeDiv(Rp - r, 1.6 * px) + 0.5, 0, 1);
+      inR = mix(inR, sp[0] * vig, pmMask);
+      inG = mix(inG, sp[1] * vig, pmMask);
+      inB = mix(inB, sp[2] * vig, pmMask);
+
+      const fade = clamp(1 - (z - 1.6) / 2.4, 0, 1);
+      if (fade > 0) {
+        const dd = Math.sqrt((pm_u - 0.075) ** 2 + (pm_v + 0.040) ** 2);
+        const win = clamp(1 - (dd - 0.030) / (1.4 * px + 0.004), 0, 1);
+        const dd2 = Math.sqrt((pm_u + 0.045) ** 2 + (pm_v - 0.050) ** 2);
+        const win2 = clamp(1 - (dd2 - 0.009) / (1.4 * px + 0.003), 0, 1) * 0.5;
+        const kk = (win + win2) * fade * 1.4;
+        inR = Math.min(1.2, inR + kk);
+        inG = Math.min(1.2, inG + kk * 0.98);
+        inB = Math.min(1.2, inB + kk * 0.95);
+      }
+
+      if (!near) return [inR, inG, inB];
+
+      if (z < 2.6) {
+        const mid = 0.5 * (vu + vl);
+        const upper = vt < mid;
+        const du = Math.max(vu - vt, 0);
+        const dl = Math.max(vt - vl, 0);
+        const dd = upper ? du : dl;
+        const tx = bil(TS, u * 120 + 100, v * 120 + 100);
+        let sR = 0.55 * (0.90 + 0.20 * tx);
+        let sG = 0.48 * (0.90 + 0.20 * tx);
+        let sB = 0.50 * (0.90 + 0.20 * tx);
+        let sh = 0.50 + 0.50 * ss(0, 0.30, dd);
+        sh *= 1 + 0.10 * safeExp(-safePow((v + 0.20) / 0.09, 2));
+        const crPos = 0.075 + 0.03 * (1 - ou);
+        sh *= 1 - 0.42 * safeExp(-safePow((du - crPos) / 0.020, 2)) * (upper ? 1 : 0);
+        sh *= 1 + 0.08 * safeExp(-safePow((dl - 0.09) / 0.04, 2)) * (upper ? 0 : 1);
+        sR *= sh; sG *= sh; sB *= sh;
+        const lidzone = ss(crPos, crPos * 0.4, du) * (upper ? 1 : 0);
+        sR = mix(sR, 0.45 * sh, lidzone * 0.5);
+        sG = mix(sG, 0.42 * sh, lidzone * 0.5);
+        sB = mix(sB, 0.55 * sh, lidzone * 0.5);
+
+        const sb = clamp(1 - Math.abs(s), 0, 1);
+        const eb = safeExp(-safePow((vt + 0.42 + 0.10 * s * s) / (0.040 + 0.012 * sb), 2));
+        const hair = 0.55 + 0.9 * bil(TWtex, u * 90, v * 30);
+        const browK = clamp(eb * hair, 0, 0.92);
+        sR = mix(sR, 0.05, browK);
+        sG = mix(sG, 0.08, browK);
+        sB = mix(sB, 0.14, browK);
+
+        const line = safeExp(-safePow(du / 0.010, 2)) * (upper ? 1 : 0);
+        const lineK = clamp(line * (1.0 - 0.3 * ou) * 0.9, 0, 1);
+        sR = mix(sR, 0.02, lineK);
+        sG = mix(sG, 0.04, lineK);
+        sB = mix(sB, 0.08, lineK);
+        const wl = ss(0.014, 0.0, dl) * (upper ? 0 : 1);
+        sR = mix(sR, 0.55, wl * 0.7);
+        sG = mix(sG, 0.55, wl * 0.7);
+        sB = mix(sB, 0.70, wl * 0.7);
+        const gl = safeExp(-safePow((dl - 0.016) / 0.006, 2)) * (upper ? 0 : 1) * (0.35 + 0.65 * bil(TWtex, u * 60, v * 60));
+        const glK = gl * 0.55 * ss(0.12, 0.5, ou);
+        sR += glK; sG += glK * 0.9; sB += glK * 0.85;
+        const sp_ = bil(TWtex, u * 150 + 7, v * 150 + 3) > 0.985 ? 0.35 * (0.4 + tx) * ss(0, 0.3, dd) : 0;
+        sR += sp_; sG += sp_ * 0.95; sB += sp_ * 0.9;
+
+        const m_in = clamp(safeDiv(Math.min(du_in, dl_in), 1.6 * px) + 0.5, 0, 1);
+        inR = mix(sR, inR, m_in);
+        inG = mix(sG, inG, m_in);
+        inB = mix(sB, inB, m_in);
+
+        const cg = safeExp(-(safePow((u + WO * 0.90) / 0.045, 2) + safePow((vt - 0.025) / 0.032, 2))) * ss(0.1, 0.5, ou);
+        inR = mix(inR, 0.50, cg * 0.85);
+        inG = mix(inG, 0.65, cg * 0.85);
+        inB = mix(inB, 0.90, cg * 0.85);
+      }
+      return [inR, inG, inB];
+    }
+
+    const streaks = [];
+    const Sstate = { last: 0, next_shoot: 1e9, comet: false };
+    function resetAsciiState() {
+      Sstate.last = 0; Sstate.next_shoot = 1e9; Sstate.comet = false;
+      streaks.length = 0;
+      for (let i = 0; i < NS; i++) SD[i] = 0.06 + rng() * 0.94;
+    }
+    function updateWorld(t, dt, prog) {
+      const vf = 0.010 + 0.05 * prog + (t > T_SPACE ? 0.015 : 0);
+      for (let i = 0; i < NS; i++) {
+        SD[i] -= vf * dt;
+        if (SD[i] < 0.06) {
+          SD[i] += 0.94;
+          SX[i] = rng() * 2 - 1;
+          SY[i] = rng() * 2 - 1;
+        }
+      }
+      if (Sstate.next_shoot > 1e8 && t > T_SPACE - 4) Sstate.next_shoot = t + 1;
+      if (t > Sstate.next_shoot) {
+        Sstate.next_shoot = t + 2.2 + rng() * 2.3;
+        const ang = (18 + rng() * 44) * Math.PI / 180;
+        const sgn = rng() < 0.5 ? -1 : 1;
+        const spd = 0.7 + rng() * 0.5;
+        streaks.push({
+          x: rng() * 1.4 - 0.7, y: rng() * 0.3 - 0.45,
+          vx: sgn * Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 0.9 + rng() * 0.5, tail: 0.14 + rng() * 0.12,
+          col: [0.75, 0.88, 1.0], soft: false, age: 0
+        });
+      }
+      if (t > T_SPACE + 1.5 && !Sstate.comet) {
+        Sstate.comet = true;
+        streaks.push({
+          x: -0.95, y: -0.28, vx: 0.030, vy: 0.008,
+          life: 70, tail: 0.22, col: [0.60, 0.85, 1.0], soft: true, age: 0
+        });
+      }
+      for (const s_ of streaks) s_.age += dt;
+      for (let i = streaks.length - 1; i >= 0; i--) {
+        if (streaks[i].age >= streaks[i].life) streaks.splice(i, 1);
+      }
+    }
+
+    let lastFrameTime = 0;
+    let asciiAnimId = null;
+    let asciiStartT = 0;
+
+    function renderAscii(t) {
+      const prog = zp(t);
+      const idle = ease(t / T_Z0);
+      const z = safeExp(Math.log(ZEND) * prog) * (1 + 0.05 * idle + 0.004 * Math.sin(t * 0.9));
+      const zsp = t < T_SPACE ? z : ZEND * safeExp(0.03 * (t - T_SPACE));
+      const gs = Math.min(6.0, GS0 * safePow(zsp, 1.25));
+      const gh = Math.min(1.15, GS0 * safePow(z, 1.25));
+      const ou = lidOpen(t);
+      const [gx, gy] = gaze(t);
+      const Rp = RP0 * (0.76 + 0.24 * ease((t - 1.8) / 3.5)) * (1 + 0.025 * Math.sin(1.9 * t)) * (1 + 0.30 * prog);
+      const Rps = Rp * z;
+      const full = Rps * 0.72 > 1.03;
+
+      const starAmt = ease((t - (T_Z0 + 1.5)) / 4.5);
+      const nebAmt = ease((t - (T_Z0 + 3.5)) / 8.0);
+
+      const imgW = GWp, imgH = GHp;
+      const imgR = new Float32Array(imgW * imgH);
+      const imgG = new Float32Array(imgW * imgH);
+      const imgB = new Float32Array(imgW * imgH);
+      for (let i = 0; i < imgW * imgH; i++) { imgR[i] = 0.004; imgG[i] = 0.006; imgB[i] = 0.016; }
+
+      if (nebAmt > 0.002) {
+        const drift = ease((t - T_SPACE) / 20);
+        const hm = ease((t - T_HEART) / T_HEART_D);
+        const beat = 1 + 0.03 * Math.sin(t * 2.6) * hm * hm;
+        const offx = gx * z, offy = gy * z;
+        const sz = 0.17 * gh * beat;
+        if (sz > 1e-6) {
+          for (let j = 0; j < imgH; j++) {
+            const Yv = Yg[j] - offy;
+            for (let i = 0; i < imgW; i++) {
+              const Xv = Xg[i] - offx - 0.03 * drift * Math.sin(t * 0.07);
+              const nb = heartNebula(Xv, Yv, sz, hm, t);
+              const k = 1.25 * safePow(nebAmt, 1.3);
+              const p = j * imgW + i;
+              imgR[p] += nb[0] * k;
+              imgG[p] += nb[1] * k;
+              imgB[p] += nb[2] * k;
+            }
+          }
+        }
+      }
+
+      let pmc, solid;
+      if (!full) {
+        const iz = 1 / z;
+        const px = iz / GHp;
+        for (let j = 0; j < imgH; j++) {
+          const v = Yg[j] * iz;
+          for (let i = 0; i < imgW; i++) {
+            const u = Xg[i] * iz;
+            const sp = [imgR[j * imgW + i], imgG[j * imgW + i], imgB[j * imgW + i]];
+            const col = eyeScenePoint(u, v, z, ou, gx, gy, Rp, sp, iz, px);
+            const p = j * imgW + i;
+            imgR[p] = col[0]; imgG[p] = col[1]; imgB[p] = col[2];
+          }
+        }
+        pmc = new Float32Array(COLSp * ROWSp);
+        solid = new Uint8Array(COLSp * ROWSp);
+        for (let r = 0; r < ROWSp; r++) {
+          for (let c = 0; c < COLSp; c++) {
+            let acc = 0;
+            for (let yy = 0; yy < SS; yy++) {
+              for (let xx = 0; xx < SS; xx++) {
+                const j = r * SS + yy;
+                const i = c * SS + xx;
+                const pm_u = Xg[i] / z - gx;
+                const pm_v = Yg[j] / z - gy;
+                const rr = Math.sqrt(pm_u * pm_u + pm_v * pm_v);
+                const iz2 = 1 / z;
+                const px2 = iz2 / GHp;
+                const pmMask = clamp(safeDiv(Rp - rr, 1.6 * px2) + 0.5, 0, 1);
+                acc += pmMask;
+              }
+            }
+            pmc[r * COLSp + c] = acc / (SS * SS);
+            solid[r * COLSp + c] = pmc[r * COLSp + c] < 0.5 ? 1 : 0;
+          }
+        }
+      } else {
+        pmc = new Float32Array(COLSp * ROWSp).fill(1);
+        solid = new Uint8Array(COLSp * ROWSp);
+      }
+
+      for (let i = 0; i < imgR.length; i++) {
+        imgR[i] = imgR[i] > 0.45 ? imgR[i] - 0.45 : 0;
+        imgG[i] = imgG[i] > 0.45 ? imgG[i] - 0.45 : 0;
+        imgB[i] = imgB[i] > 0.45 ? imgB[i] - 0.45 : 0;
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        const step = pass === 0 ? 2 : 4;
+        const wgt = pass === 0 ? 0.40 : 0.30;
+        const nw = Math.floor(imgW / step), nh = Math.floor(imgH / step);
+        if (nw < 1 || nh < 1) continue;
+        const sr = new Float32Array(nw * nh);
+        const sg = new Float32Array(nw * nh);
+        const sb = new Float32Array(nw * nh);
+        for (let y = 0; y < nh; y++) {
+          for (let x = 0; x < nw; x++) {
+            let rr = 0, gg = 0, bb = 0, cnt = 0;
+            for (let yy = 0; yy < step; yy++) {
+              for (let xx = 0; xx < step; xx++) {
+                const j = y * step + yy;
+                const i = x * step + xx;
+                if (j < imgH && i < imgW) {
+                  const p = j * imgW + i;
+                  rr += imgR[p]; gg += imgG[p]; bb += imgB[p]; cnt++;
+                }
+              }
+            }
+            if (cnt === 0) cnt = 1;
+            sr[y * nw + x] = rr / cnt; sg[y * nw + x] = gg / cnt; sb[y * nw + x] = bb / cnt;
+          }
+        }
+        const br = new Float32Array(nw * nh);
+        const bg = new Float32Array(nw * nh);
+        const bb = new Float32Array(nw * nh);
+        for (let y = 0; y < nh; y++) {
+          for (let x = 0; x < nw; x++) {
+            let rr = 0, gg = 0, b2 = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const y2 = y + dy, x2 = x + dx;
+                if (y2 >= 0 && y2 < nh && x2 >= 0 && x2 < nw) {
+                  rr += sr[y2 * nw + x2]; gg += sg[y2 * nw + x2]; b2 += sb[y2 * nw + x2]; cnt++;
+                }
+              }
+            }
+            if (cnt === 0) cnt = 1;
+            br[y * nw + x] = rr / cnt;
+            bg[y * nw + x] = gg / cnt;
+            bb[y * nw + x] = b2 / cnt;
+          }
+        }
+        for (let j = 0; j < imgH; j++) {
+          const y = Math.floor(j / step);
+          if (y >= nh) continue;
+          for (let i = 0; i < imgW; i++) {
+            const x = Math.floor(i / step);
+            if (x >= nw) continue;
+            const p = j * imgW + i;
+            imgR[p] += wgt * br[y * nw + x];
+            imgG[p] += wgt * bg[y * nw + x];
+            imgB[p] += wgt * bb[y * nw + x];
+          }
+        }
+      }
+
+      for (let j = 0; j < imgH; j++) {
+        const yv = Yg[j];
+        for (let i = 0; i < imgW; i++) {
+          const xv = Xg[i];
+          const rs = Math.sqrt(xv * xv + yv * yv);
+          const p = j * imgW + i;
+          let r = imgR[p], g = imgG[p], b = imgB[p];
+          r = 1 - safeExp(-2.0 * Math.max(0, r));
+          g = 1 - safeExp(-2.0 * Math.max(0, g));
+          b = 1 - safeExp(-2.0 * Math.max(0, b));
+          const vig = 1 - 0.30 * ss(0.4, 1.0, rs);
+          const fadeT = ease(t / 1.2);
+          imgR[p] = r * vig * fadeT;
+          imgG[p] = g * vig * fadeT;
+          imgB[p] = b * vig * fadeT;
+        }
+      }
+
+      const cellR = new Float32Array(COLSp * ROWSp);
+      const cellG = new Float32Array(COLSp * ROWSp);
+      const cellB = new Float32Array(COLSp * ROWSp);
+      for (let r = 0; r < ROWSp; r++) {
+        for (let c = 0; c < COLSp; c++) {
+          let rr = 0, gg = 0, bb = 0;
+          for (let yy = 0; yy < SS; yy++) {
+            for (let xx = 0; xx < SS; xx++) {
+              const j = r * SS + yy;
+              const i = c * SS + xx;
+              const p = j * imgW + i;
+              rr += imgR[p]; gg += imgG[p]; bb += imgB[p];
+            }
+          }
+          const q = SS * SS;
+          cellR[r * COLSp + c] = rr / q;
+          cellG[r * COLSp + c] = gg / q;
+          cellB[r * COLSp + c] = bb / q;
+        }
+      }
+
+      const idxArr = new Int32Array(COLSp * ROWSp);
+      const qArr = new Int16Array(COLSp * ROWSp * 3);
+      for (let r = 0; r < ROWSp; r++) {
+        for (let c = 0; c < COLSp; c++) {
+          const p = r * COLSp + c;
+          const lum = 0.30 * cellR[p] + 0.60 * cellG[p] + 0.10 * cellB[p];
+          const li = safePow(clamp(lum, 0, 1), 0.72);
+          let ri = Math.round((li + (HSCg[p] - 0.5) * 0.07) * NR);
+          ri = clamp(ri, 0, NR) | 0;
+          if (solid[p]) ri = Math.max(ri, 3);
+          idxArr[p] = ri;
+          qArr[p * 3]     = clamp(Math.round(cellR[p] * 23), 0, 23);
+          qArr[p * 3 + 1] = clamp(Math.round(cellG[p] * 23), 0, 23);
+          qArr[p * 3 + 2] = clamp(Math.round(cellB[p] * 23), 0, 23);
+        }
+      }
+
+      if (starAmt > 0.003) {
+        const offx = gx * z, offy = gy * z;
+        for (let k = 0; k < NS; k++) {
+          const d = SD[k];
+          if (d <= 0.06) continue;
+          const px = (Wp * 0.5 + (SX[k] * gs / d + offx) * Hp) / CWp;
+          const py = (Hp * 0.5 + (SY[k] * gs / d + offy) * Hp) / CHp;
+          const c = Math.floor(px), r = Math.floor(py);
+          if (c < 0 || c >= COLSp || r < 0 || r >= ROWSp) continue;
+          const p = r * COLSp + c;
+          if (pmc[p] < 0.5) continue;
+          const alpha = ss(1.0, 0.82, d) * (0.80 + 0.20 * Math.sin(t * SF[k] + SPH[k])) * starAmt;
+          const b = SB[k] * alpha * (1 + 0.05 / d);
+          if (b < 0.04) continue;
+          const lumHere = 0.30 * cellR[p] + 0.60 * cellG[p] + 0.10 * cellB[p];
+          if (b < lumHere * 0.7) continue;
+          const ch = b < 0.20 ? '.' : (b < 0.42 ? '+' : '*');
+          idxArr[p] = CIDX[ch];
+          const bri = Math.min(1, 0.35 + 0.9 * b);
+          qArr[p * 3]     = clamp(Math.round(SCOL[k*3]   * bri * 23), 0, 23);
+          qArr[p * 3 + 1] = clamp(Math.round(SCOL[k*3+1] * bri * 23), 0, 23);
+          qArr[p * 3 + 2] = clamp(Math.round(SCOL[k*3+2] * bri * 23), 0, 23);
+        }
+      }
+
+      for (const s_ of streaks) {
+        const hx = s_.x + s_.vx * s_.age;
+        const hy = s_.y + s_.vy * s_.age;
+        const sp = Math.hypot(s_.vx, s_.vy);
+        if (sp < 1e-9) continue;
+        const dx = s_.vx / sp, dy = s_.vy / sp;
+        const fade = safePow(Math.sin(Math.PI * clamp(s_.age / s_.life, 0, 1)), 0.7);
+        if (fade < 0.02) continue;
+        let tc;
+        if (Math.abs(dy) < 0.38 * Math.abs(dx)) tc = '-';
+        else if (Math.abs(dx) < 0.38 * Math.abs(dy)) tc = '|';
+        else if (dx * dy > 0) tc = '\\';
+        else tc = '/';
+        const n = Math.max(6, Math.floor(s_.tail * Hp / (CWp * 0.8)));
+        for (let k = 0; k < n; k++) {
+          const f = k / n;
+          const cx = Wp / 2 + (hx - dx * s_.tail * f) * Hp;
+          const cy = Hp / 2 + (hy - dy * s_.tail * f) * Hp;
+          const c = Math.floor(cx / CWp), r = Math.floor(cy / CHp);
+          const b = safePow(1 - f, 1.3) * fade;
+          if (b < 0.08) continue;
+          if (c < 0 || c >= COLSp || r < 0 || r >= ROWSp) continue;
+          const p = r * COLSp + c;
+          if (pmc[p] < 0.5) continue;
+          let ch;
+          if (k === 0) ch = s_.soft ? '*' : '@';
+          else if (s_.soft) ch = b > 0.35 ? ':' : '.';
+          else ch = b > 0.30 ? tc : '.';
+          idxArr[p] = CIDX[ch];
+          const kk = Math.min(1, 0.3 + b);
+          qArr[p * 3]     = clamp(Math.round(s_.col[0] * kk * 23), 0, 23);
+          qArr[p * 3 + 1] = clamp(Math.round(s_.col[1] * kk * 23), 0, 23);
+          qArr[p * 3 + 2] = clamp(Math.round(s_.col[2] * kk * 23), 0, 23);
+        }
+      }
+
+      if (!full && ou >= 0 && z < 2.6) {
+        const cl = 1 - safePow(ou, 0.8);
+        const toCell = (ue, ve) => [
+          Math.floor((Wp / 2 + ue * z * Hp) / CWp),
+          Math.floor((Hp / 2 + ve * z * Hp) / CHp)
+        ];
+        const pick = (aa) => {
+          let ang = (Math.atan2(-Math.sin(aa), Math.cos(aa)) * 180 / Math.PI) % 180;
+          if (ang < 0) ang += 180;
+          if (ang < 25 || ang >= 155) return '-';
+          if (ang < 70) return '/';
+          if (ang < 110) return '|';
+          return '\\';
+        };
+        const drawLash = (baseU, baseV, a0, L, curl, rootC, tipC, nmax, tip) => {
+          const n = Math.max(2, Math.min(nmax, Math.floor(L * z * Hp / (CWp * 0.85))));
+          const step = L / n;
+          let ue = baseU, ve = baseV;
+          for (let k = 0; k < n; k++) {
+            const tt = k / Math.max(1, n - 1);
+            const aa = a0 + curl * tt * tt;
+            ue += Math.cos(aa) * step;
+            ve += Math.sin(aa) * step;
+            const [c, r] = toCell(ue, ve);
+            if (c < 0 || c >= COLSp || r < 0 || r >= ROWSp) continue;
+            const p = r * COLSp + c;
+            const ch = (k === n - 1 && n >= 4) ? tip : pick(aa);
+            idxArr[p] = CIDX[ch];
+            qArr[p * 3]     = clamp(Math.round(rootC[0] + (tipC[0] - rootC[0]) * tt), 0, 23);
+            qArr[p * 3 + 1] = clamp(Math.round(rootC[1] + (tipC[1] - rootC[1]) * tt), 0, 23);
+            qArr[p * 3 + 2] = clamp(Math.round(rootC[2] + (tipC[2] - rootC[2]) * tt), 0, 23);
+          }
+        };
+        const upRoot = [6, 10, 18];
+        const upTip  = [16, 22, 35];
+        const loRoot = [6, 10, 18];
+        const loTip  = [16, 24, 38];
+        for (const [s0, lf_] of UP_L) {
+          const u0 = s0 * WO;
+          const [vu, vl, cu, cl_] = lidEdgesScalar(u0, ou);
+          const bv = vu - 0.055 * s0;
+          const a_open = (-90 + 26 * s0) * Math.PI / 180;
+          const a_closed = (s0 >= 0 ? 90 - 20 * s0 : -270 - 20 * s0) * Math.PI / 180;
+          const a0 = a_open + (a_closed - a_open) * cl;
+          const edge = Math.sqrt(Math.max(0, 1 - s0 * s0));
+          const Lh = (0.070 + 0.050 * edge) * lf_;
+          const curl = -22 * s0 * Math.PI / 180 * (1 - cl);
+          drawLash(u0, bv, a0, Lh, curl, upRoot, upTip, 14, "'");
+        }
+        for (const [s0, lf_] of LO_L) {
+          const u0 = s0 * WO;
+          const [vu, vl, cu, cl_] = lidEdgesScalar(u0, ou);
+          const bv = vl - 0.055 * s0;
+          const a0 = (90 - 20 * s0) * Math.PI / 180;
+          const Lh = 0.034 * (0.5 + 0.8 * cl_) * lf_;
+          drawLash(u0, bv, a0, Lh, 12 * Math.PI / 180 * (s0 > 0 ? 1 : -1), loRoot, loTip, 6, '.');
+        }
+      }
+
+      bac.fillStyle = '#010203';
+      bac.fillRect(0, 0, blueAsciiCanvas.width, blueAsciiCanvas.height);
+      const ox = initAscii.offX;
+      const oy = initAscii.offY;
+      for (let r = 0; r < ROWSp; r++) {
+        for (let c = 0; c < COLSp; c++) {
+          const p = r * COLSp + c;
+          if (idxArr[p] === 0) continue;
+          const ch = RAMP[idxArr[p]];
+          if (ch === ' ') continue;
+          const R = qArr[p * 3], G = qArr[p * 3 + 1], B = qArr[p * 3 + 2];
+          bac.fillStyle = `rgb(${(R * 255 / 23) | 0},${(G * 255 / 23) | 0},${(B * 255 / 23) | 0})`;
+          bac.fillText(ch, ox + (c + 0.5) * CWp, oy + (r + 0.5) * CHp);
+        }
+      }
+
+      if (nebAmt > 0.55) {
+        const tNow = t - (T_HEART + 4);
+        if (tNow > 0) {
+          const alpha = Math.min(1, tNow / 1.5);
+          const cx = Wp / 2, cy = Hp / 2;
+          const baseFont = Math.min(Wp / 7, Hp / 8, 54);
+          bac.save();
+          bac.textAlign = 'center';
+          bac.textBaseline = 'middle';
+          bac.font = `bold ${baseFont}px Georgia, serif`;
+          bac.globalAlpha = alpha * 0.5;
+          bac.fillStyle = '#4FC3F7';
+          bac.shadowColor = '#4FC3F7';
+          bac.shadowBlur = 40;
+          bac.fillText('Люблю только', cx, cy - baseFont * 0.65);
+          bac.fillText('твои голубые глаза', cx, cy + baseFont * 0.65);
+          bac.globalAlpha = alpha;
+          bac.fillStyle = '#FFFFFF';
+          bac.shadowColor = '#81D4FA';
+          bac.shadowBlur = 20;
+          bac.fillText('Люблю только', cx, cy - baseFont * 0.65);
+          bac.fillText('твои голубые глаза', cx, cy + baseFont * 0.65);
+          bac.restore();
+        }
+      }
+    }
+
+    function asciiLoop(now) {
+      asciiAnimId = requestAnimationFrame(asciiLoop);
+      if (now - lastFrameTime < 33) return;
+      lastFrameTime = now;
+      const t = (now - asciiStartT) / 1000;
+      try {
+        renderAscii(t);
+      } catch (err) {
+        console.warn('renderAscii error:', err);
+        if (asciiAnimId) cancelAnimationFrame(asciiAnimId);
+        asciiAnimId = null;
+      }
+    }
+
+    function openBlueEyes() {
+      music.pause();
+      blueEyesScreen.classList.add('active');
+      blueEyesBack.classList.add('show');
+      const w = window.innerWidth, h = window.innerHeight;
+      initAscii(w, h);
+      resetAsciiState();
+      asciiStartT = performance.now();
+      lastFrameTime = 0;
+      if (asciiAnimId) cancelAnimationFrame(asciiAnimId);
+      asciiAnimId = requestAnimationFrame(asciiLoop);
+      blueMusic.currentTime = 0;
+      blueMusic.volume = 0.4;
+      blueMusic.play().catch(() => {});
+    }
+
+    function closeBlueEyes() {
+      if (asciiAnimId) cancelAnimationFrame(asciiAnimId);
+      asciiAnimId = null;
+      blueEyesScreen.classList.remove('active');
+      blueEyesBack.classList.remove('show');
+      blueMusic.pause();
+      blueMusic.currentTime = 0;
+      if (musicOn && musicStarted) music.play().catch(() => {});
+    }
+
+    window.addEventListener('resize', () => {
+      if (blueEyesScreen.classList.contains('active')) {
+        initAscii(window.innerWidth, window.innerHeight);
+      }
+    });
+
+    document.getElementById('openBlueEyes').addEventListener('click', openBlueEyes);
+    blueEyesBack.addEventListener('click', closeBlueEyes);
+
+    window.addEventListener('beforeunload', () => {
+      if (heartAnimId) cancelAnimationFrame(heartAnimId);
+      if (asciiAnimId) cancelAnimationFrame(asciiAnimId);
+      if (progressRafId) cancelAnimationFrame(progressRafId);
+    });
   </script>
 </body>
 </html>
