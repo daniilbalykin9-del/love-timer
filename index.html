@@ -1071,6 +1071,8 @@
       background-clip: text;
       -webkit-text-fill-color: transparent;
       animation: shimmer 4s linear infinite;
+      width: 100%;
+      max-width: 320px;
     }
     .blue-final-text {
       font-size: 15px;
@@ -1080,6 +1082,7 @@
       margin-bottom: 26px;
       text-shadow: 0 2px 8px rgba(0,0,0,0.4);
       color: #cfeaff;
+      width: 100%;
     }
     .blue-final-btn {
       background: linear-gradient(135deg, #4facfe 0%, #0077b6 100%);
@@ -1093,8 +1096,8 @@
       box-shadow: 0 8px 24px rgba(70, 180, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       transition: transform 0.2s;
       margin-bottom: 10px;
-      width: auto;
-      min-width: 220px;
+      width: 100%;
+      max-width: 280px;
       letter-spacing: 0.3px;
       font-family: inherit;
       opacity: 0;
@@ -1106,6 +1109,7 @@
       background: rgba(255, 255, 255, 0.12);
       border: 1px solid rgba(255, 255, 255, 0.3);
       box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+      animation-delay: 0.8s;
     }
 
     .blue-final-burst {
@@ -1121,6 +1125,8 @@
       .blue-back-btn { width: 44px; height: 44px; font-size: 22px; }
       .blue-final-title { font-size: 20px; }
       .blue-final-text { font-size: 14px; }
+      .blue-final-btn { padding: 14px 20px; max-width: 90%; }
+      .final-btn { min-width: 200px; padding: 14px 20px; max-width: 90%; }
     }
 
     @media (max-height: 700px) {
@@ -2607,26 +2613,24 @@
 
     // ============================================================
     // 💙 ГОЛУБЫЕ ГЛАЗА — ASCII-глаз → зум → сердце → финал
-    //    Длительность и тайминги подобраны под blue_eyes.mp3 (≈52 сек)
     // ============================================================
     const blueEyesScreen = document.getElementById('blueEyesScreen');
     const blueEyesBack = document.getElementById('blueEyesBack');
     const blueAsciiCanvas = document.getElementById('blueAsciiCanvas');
     const bac = blueAsciiCanvas.getContext('2d', { alpha: false });
 
-    // --- ТАЙМИНГ ---
     const T_OPEN = 0.9;
     const T_OPEN_D = 2.4;
     const T_BLINK = 4.0;
     const T_BLINK2 = 11.0;
     const T_BLINK3 = 18.0;
-    const T_Z0 = 10.0;            // глаз "живёт" ~10 секунд
-    const T_ZD = 38.0;            // зум до 48с
+    const T_Z0 = 10.0;
+    const T_ZD = 38.0;
     const ZEND = 14.0;
     const T_SPACE = 55.4;
-    const T_HEART = 14.0;         // сердце проявляется на 14с
+    const T_HEART = 14.0;
     const T_HEART_D = 26.0;
-    const T_FINAL_SCREEN = 48.0;  // финальная сцена
+    const T_FINAL_SCREEN = 48.0;
 
     const WO = 0.78;
     const HU = 0.30, HL = 0.20;
@@ -2667,6 +2671,9 @@
     let Xg, Yg, XCg, YCg, RSCg, HSCg;
     const ASPECT = 1.40;
     const SS = 2;
+
+    // Оптимизация: выносим массивы наружу, чтобы не создавать их каждый кадр
+    let imgR, imgG, imgB, pmcArr, solidArr, cellR, cellG, cellB, idxArr, qArr;
 
     function initAscii(w, h) {
       let fontSize = Math.max(6, Math.min(11, Math.round(Math.min(w, h) / 95)));
@@ -2726,6 +2733,19 @@
           HSCg[r * COLSp + c] = (hh % 1009) / 1009;
         }
       }
+      
+      // Инициализация массивов для рендера (ОПТИМИЗАЦИЯ)
+      imgR = new Float32Array(GWp * GHp);
+      imgG = new Float32Array(GWp * GHp);
+      imgB = new Float32Array(GWp * GHp);
+      pmcArr = new Float32Array(COLSp * ROWSp);
+      solidArr = new Uint8Array(COLSp * ROWSp);
+      cellR = new Float32Array(COLSp * ROWSp);
+      cellG = new Float32Array(COLSp * ROWSp);
+      cellB = new Float32Array(COLSp * ROWSp);
+      idxArr = new Int32Array(COLSp * ROWSp);
+      qArr = new Int16Array(COLSp * ROWSp * 3);
+
       blueAsciiCanvas.width = Math.round(w);
       blueAsciiCanvas.height = Math.round(h);
       blueAsciiCanvas.style.width = w + 'px';
@@ -2859,7 +2879,6 @@
       SF[i] = 1.0 + rng() * 2.5;
     }
 
-    // Больше точек взгляда, чтобы глаз "жил"
     const GZ = [[0, 0, 0]];
     let _tc = 1.3;
     const _gr = makeRng(4);
@@ -3185,10 +3204,10 @@
       const nebAmt = ease((t - (T_Z0 + 3.5)) / 8.0);
 
       const imgW = GWp, imgH = GHp;
-      const imgR = new Float32Array(imgW * imgH);
-      const imgG = new Float32Array(imgW * imgH);
-      const imgB = new Float32Array(imgW * imgH);
-      for (let i = 0; i < imgW * imgH; i++) { imgR[i] = 0.004; imgG[i] = 0.006; imgB[i] = 0.016; }
+      
+      imgR.fill(0.004);
+      imgG.fill(0.006);
+      imgB.fill(0.016);
 
       if (nebAmt > 0.002) {
         const drift = ease((t - T_SPACE) / 20);
@@ -3212,7 +3231,9 @@
         }
       }
 
-      let pmc, solid;
+      let pmc = pmcArr;
+      let solid = solidArr;
+      
       if (!full) {
         const iz = 1 / z;
         const px = iz / GHp;
@@ -3226,8 +3247,6 @@
             imgR[p] = col[0]; imgG[p] = col[1]; imgB[p] = col[2];
           }
         }
-        pmc = new Float32Array(COLSp * ROWSp);
-        solid = new Uint8Array(COLSp * ROWSp);
         for (let r = 0; r < ROWSp; r++) {
           for (let c = 0; c < COLSp; c++) {
             let acc = 0;
@@ -3249,8 +3268,8 @@
           }
         }
       } else {
-        pmc = new Float32Array(COLSp * ROWSp).fill(1);
-        solid = new Uint8Array(COLSp * ROWSp);
+        pmc.fill(1);
+        solid.fill(0);
       }
 
       for (let i = 0; i < imgR.length; i++) {
@@ -3335,9 +3354,6 @@
         }
       }
 
-      const cellR = new Float32Array(COLSp * ROWSp);
-      const cellG = new Float32Array(COLSp * ROWSp);
-      const cellB = new Float32Array(COLSp * ROWSp);
       for (let r = 0; r < ROWSp; r++) {
         for (let c = 0; c < COLSp; c++) {
           let rr = 0, gg = 0, bb = 0;
@@ -3356,8 +3372,6 @@
         }
       }
 
-      const idxArr = new Int32Array(COLSp * ROWSp);
-      const qArr = new Int16Array(COLSp * ROWSp * 3);
       for (let r = 0; r < ROWSp; r++) {
         for (let c = 0; c < COLSp; c++) {
           const p = r * COLSp + c;
@@ -3509,30 +3523,51 @@
         }
       }
 
-      // Финальная надпись внутри сердца
+      // === ИСПРАВЛЕННЫЙ ТЕКСТ: Автоматическое уменьшение под ширину экрана ===
       if (nebAmt > 0.55 && t < T_FINAL_SCREEN) {
         const tNow = t - (T_HEART + 5);
         if (tNow > 0) {
           const alpha = Math.min(1, tNow / 1.5);
           const cx = Wp / 2, cy = Hp / 2;
-          const baseFont = clamp(Math.min(Wp / 8, Hp / 9, 52), 20, 52);
-          const pulse = 1 + 0.02 * Math.sin(t * 2.2);
+          
           bac.save();
           bac.textAlign = 'center';
           bac.textBaseline = 'middle';
+          
+          const text1 = 'Люблю только';
+          const text2 = 'твои голубые глаза';
+          
+          // Начинаем с максимального размера и уменьшаем, пока не влезет в ширину Wp * 0.95
+          let baseFont = Math.min(Wp / 7, Hp / 9, 54);
+          bac.font = `bold ${baseFont}px Georgia, "Times New Roman", serif`;
+          
+          const maxW = Wp * 0.95;
+          const w1 = bac.measureText(text1).width;
+          const w2 = bac.measureText(text2).width;
+          const maxTextW = Math.max(w1, w2);
+          
+          if (maxTextW > maxW) {
+            baseFont = baseFont * (maxW / maxTextW);
+          }
+          
+          const pulse = 1 + 0.02 * Math.sin(t * 2.2);
           bac.font = `bold ${baseFont * pulse}px Georgia, "Times New Roman", serif`;
+          
+          // Тень
           bac.globalAlpha = alpha * 0.5;
           bac.fillStyle = '#4FC3F7';
           bac.shadowColor = '#4FC3F7';
           bac.shadowBlur = 40;
-          bac.fillText('Люблю только', cx, cy - baseFont * 0.65);
-          bac.fillText('твои голубые глаза', cx, cy + baseFont * 0.65);
+          bac.fillText(text1, cx, cy - baseFont * 0.65);
+          bac.fillText(text2, cx, cy + baseFont * 0.65);
+          
+          // Белый центр
           bac.globalAlpha = alpha;
           bac.fillStyle = '#FFFFFF';
           bac.shadowColor = '#81D4FA';
           bac.shadowBlur = 20;
-          bac.fillText('Люблю только', cx, cy - baseFont * 0.65);
-          bac.fillText('твои голубые глаза', cx, cy + baseFont * 0.65);
+          bac.fillText(text1, cx, cy - baseFont * 0.65);
+          bac.fillText(text2, cx, cy + baseFont * 0.65);
           bac.restore();
         }
       }
@@ -3544,7 +3579,6 @@
       lastFrameTime = now;
       const t = (now - asciiStartT) / 1000;
 
-      // Плавно приглушаем музыку к финалу
       if (t > T_FINAL_SCREEN - 2 && t < T_FINAL_SCREEN) {
         const k = (t - (T_FINAL_SCREEN - 2)) / 2;
         blueMusic.volume = 0.5 * (1 - k);
@@ -3554,7 +3588,6 @@
         if (t < T_FINAL_SCREEN) {
           renderAscii(t);
         } else {
-          // Показываем финальный экран один раз
           if (!blueFinalShown) {
             blueFinalShown = true;
             if (asciiAnimId) cancelAnimationFrame(asciiAnimId);
@@ -3570,14 +3603,12 @@
       }
     }
 
-    // === Финальная сцена ===
     const blueFinalScreen = document.getElementById('blueFinalScreen');
     const blueFinalHomeBtn = document.getElementById('blueFinalHomeBtn');
     const blueFinalReplayBtn = document.getElementById('blueFinalReplayBtn');
 
     function showBlueFinal() {
       blueFinalScreen.classList.add('active');
-      // Салют из частиц
       blueFinalBurstHearts(60);
       if (window.Telegram && window.Telegram.WebApp) {
         window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
