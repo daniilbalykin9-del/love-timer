@@ -1046,8 +1046,20 @@
       text-align: center;
       animation: finalFade 1.2s ease;
       overflow-y: auto;
+      width: 100vw;
+      height: 100vh;
     }
     #blueFinalScreen.active { display: flex; }
+
+    .blue-final-content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      max-width: 360px; /* Ограничиваем ширину контента */
+      margin: 0 auto;
+    }
 
     .blue-final-heart {
       font-size: 80px;
@@ -1072,18 +1084,33 @@
       -webkit-text-fill-color: transparent;
       animation: shimmer 4s linear infinite;
       width: 100%;
-      max-width: 320px;
     }
     .blue-final-text {
       font-size: 15px;
       line-height: 1.6;
       opacity: 0.9;
-      max-width: 300px;
       margin-bottom: 26px;
       text-shadow: 0 2px 8px rgba(0,0,0,0.4);
       color: #cfeaff;
       width: 100%;
     }
+    
+    /* Украшенный текст */
+    .blue-final-highlight {
+      display: inline-block;
+      margin-top: 14px;
+      font-size: 17px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #ffffff, #81D4FA, #00b4d8, #81D4FA, #ffffff);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shimmer 3s linear infinite;
+      text-shadow: 0 0 20px rgba(79, 195, 247, 0.5);
+      letter-spacing: 0.5px;
+    }
+
     .blue-final-btn {
       background: linear-gradient(135deg, #4facfe 0%, #0077b6 100%);
       color: white;
@@ -1095,7 +1122,7 @@
       cursor: pointer;
       box-shadow: 0 8px 24px rgba(70, 180, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       transition: transform 0.2s;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       width: 100%;
       max-width: 280px;
       letter-spacing: 0.3px;
@@ -1125,8 +1152,9 @@
       .blue-back-btn { width: 44px; height: 44px; font-size: 22px; }
       .blue-final-title { font-size: 20px; }
       .blue-final-text { font-size: 14px; }
-      .blue-final-btn { padding: 14px 20px; max-width: 90%; }
-      .final-btn { min-width: 200px; padding: 14px 20px; max-width: 90%; }
+      .blue-final-highlight { font-size: 15px; }
+      .blue-final-btn { padding: 14px 20px; }
+      .final-btn { min-width: 200px; padding: 14px 20px; }
     }
 
     @media (max-height: 700px) {
@@ -1259,15 +1287,17 @@
 
   <!-- === ФИНАЛ ГОЛУБЫХ ГЛАЗ === -->
   <div id="blueFinalScreen">
-    <div class="blue-final-heart">💙</div>
-    <h2 class="blue-final-title">Только твои глаза…</h2>
-    <p class="blue-final-text">
-      В них я вижу целый мир.<br>
-      Спасибо, что они смотрят на меня.<br>
-      <strong style="color:#81D4FA;">Я люблю только твои голубые глаза</strong>
-    </p>
-    <button type="button" class="blue-final-btn" id="blueFinalHomeBtn">🏠 В главное меню</button>
-    <button type="button" class="blue-final-btn secondary" id="blueFinalReplayBtn">🔁 Посмотреть ещё раз</button>
+    <div class="blue-final-content">
+      <div class="blue-final-heart">💙</div>
+      <h2 class="blue-final-title">Только твои глаза…</h2>
+      <p class="blue-final-text">
+        В них я вижу целый мир.<br>
+        Спасибо, что они смотрят на меня.
+        <br><span class="blue-final-highlight">Я люблю только твои голубые глаза</span>
+      </p>
+      <button type="button" class="blue-final-btn" id="blueFinalHomeBtn">🏠 В главное меню</button>
+      <button type="button" class="blue-final-btn secondary" id="blueFinalReplayBtn">🔁 Посмотреть ещё раз</button>
+    </div>
   </div>
 
   <!-- ФИНАЛЬНЫЙ ЭКРАН -->
@@ -2734,7 +2764,6 @@
         }
       }
       
-      // Инициализация массивов для рендера (ОПТИМИЗАЦИЯ)
       imgR = new Float32Array(GWp * GHp);
       imgG = new Float32Array(GWp * GHp);
       imgB = new Float32Array(GWp * GHp);
@@ -3523,7 +3552,7 @@
         }
       }
 
-      // === ИСПРАВЛЕННЫЙ ТЕКСТ: Автоматическое уменьшение под ширину экрана ===
+      // === ФИНАЛЬНЫЙ ТЕКСТ (Автоматическое уменьшение под ширину экрана) ===
       if (nebAmt > 0.55 && t < T_FINAL_SCREEN) {
         const tNow = t - (T_HEART + 5);
         if (tNow > 0) {
@@ -3537,11 +3566,11 @@
           const text1 = 'Люблю только';
           const text2 = 'твои голубые глаза';
           
-          // Начинаем с максимального размера и уменьшаем, пока не влезет в ширину Wp * 0.95
+          // Начинаем с максимального размера и уменьшаем, пока не влезет в ширину Wp * 0.90
           let baseFont = Math.min(Wp / 7, Hp / 9, 54);
           bac.font = `bold ${baseFont}px Georgia, "Times New Roman", serif`;
           
-          const maxW = Wp * 0.95;
+          const maxW = Wp * 0.90;
           const w1 = bac.measureText(text1).width;
           const w2 = bac.measureText(text2).width;
           const maxTextW = Math.max(w1, w2);
