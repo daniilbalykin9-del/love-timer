@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#c44569" id="themeColorMeta">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Мы вместе ❤️</title>
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❤️</text></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+    import {
+      getFirestore, collection, addDoc, onSnapshot, query, orderBy,
+      deleteDoc, doc, updateDoc, setDoc, arrayUnion, arrayRemove, serverTimestamp, increment
+    } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDTlgC6B-bLdho0GNSe9xo0O7hFz4Ngk_g",
+      authDomain: "our-love-diary-557c1.firebaseapp.com",
+      databaseURL: "https://our-love-diary-557c1-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "our-love-diary-557c1",
+      storageBucket: "our-love-diary-557c1.firebasestorage.app",
+      messagingSenderId: "305039388289",
+      appId: "1:305039388289:web:a1a6dde06463d808f8e780"
+    };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      window.firebaseDB = {
+        db, collection, addDoc, onSnapshot, query, orderBy,
+        deleteDoc, doc, updateDoc, setDoc, arrayUnion, arrayRemove, serverTimestamp, increment
+      };
+      window.dispatchEvent(new CustomEvent('firebase-ready'));
+    } catch (err) {
+      console.warn('Firebase init error:', err);
+      window.firebaseError = err;
+      window.dispatchEvent(new CustomEvent('firebase-failed'));
+    }
+  </script>
+</head>
+<body class="theme-day">
+
+  <!-- Плавающие кнопки верхнего бара -->
+  <button type="button" class="top-pill kiss-pill" id="topKissPill" aria-label="Послать поцелуй">
+    <span class="pill-icon">💋</span>
+    <span class="pill-count" id="kissCountBadge">0</span>
+  </button>
+
+  <button type="button" class="top-pill music-btn" id="musicBtn" aria-label="Включить или выключить музыку" title="Фоновая музыка">
+    🔇
+  </button>
+
+  <!-- Контейнер вкладок основного приложения -->
+  <main class="app-shell" id="appShell">
+
+    <!-- === ВКЛАДКА 1: МЫ (ТАЙМЕР + ПОСЛАНИЯ) === -->
+    <section class="tab-view active" id="tabHome" role="tabpanel" aria-labelledby="navHome">
+      <div class="content">
+        <div class="hero-badge" id="sinceBadge">С 3 августа 2026 • 22:00</div>
+        <h1>❤️ Мы вместе уже ❤️</h1>
+        <p class="subtitle">Каждая секунда с тобой — счастье</p>
+
+        <button type="button" class="milestone-card" id="milestoneCard" aria-live="polite" title="Нажми для подробной статистики">
+          Загрузка...
+        </button>
+
+        <div class="timer" id="timerGrid" role="button" tabindex="0" aria-label="Открыть подробную статистику отношений">
+          <div class="time-block"><span class="time-value" id="days">0</span><span class="time-label">Дней</span></div>
+          <div class="time-block"><span class="time-value" id="hours">00</span><span class="time-label">Часов</span></div>
+          <div class="time-block"><span class="time-value" id="minutes">00</span><span class="time-label">Минут</span></div>
+          <div class="time-block"><span class="time-value" id="seconds">00</span><span class="time-label">Секунд</span></div>
+        </div>
+        <div class="timer-hint">Нажми на таймер для нашей статистики ✨</div>
+
+        <div class="action-row">
+          <button type="button" class="primary-btn" id="loveBtn">💌 Скажи мне что-то тёплое</button>
+          <button type="button" class="kiss-action-btn" id="sendKissBtn" aria-label="Послать поцелуй">
+            <span class="kiss-emoji">💋</span>
+            <span class="kiss-text">Поцелуй</span>
+          </button>
+        </div>
+
+        <div class="message-card" id="messageCard" aria-live="polite"></div>
+
+        <p class="counter" id="counter"></p>
+
+        <div class="progress-wrap" id="progressWrap" style="display:none;">
+          <p class="progress-label" id="progressLabel">🎁 До сюрприза осталось: 10</p>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+
+        <div class="home-quick-links">
+          <button type="button" class="quick-chip" id="quickOpenStats">📊 Статистика</button>
+          <button type="button" class="quick-chip" id="resetBtn">🔄 Сбросить счётчик</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- === ВКЛАДКА 2: СЮРПРИЗЫ И ИНТЕРАКТИВ === -->
+    <section class="tab-view" id="tabSurprises" role="tabpanel" aria-labelledby="navSurprises">
+      <div class="content">
+        <h2 class="section-title">✨ Наши моменты</h2>
+        <p class="subtitle">Выбирай настроение и открывай сюрпризы</p>
+
+        <div class="scene-cards">
+          <button type="button" class="scene-card scene-pink" id="openPage2">
+            <div class="scene-card-icon">💖</div>
+            <div class="scene-card-body">
+              <div class="scene-card-title">Для тебя</div>
+              <div class="scene-card-desc">Наше фото, трек и живой текст песни</div>
+            </div>
+            <div class="scene-card-arrow">›</div>
+          </button>
+
+          <button type="button" class="scene-card scene-purple" id="openHeartWords">
+            <div class="scene-card-icon">💗</div>
+            <div class="scene-card-body">
+              <div class="scene-card-title">Сердце из слов</div>
+              <div class="scene-card-desc">Коснись экрана, чтобы зажечь звёзды любви</div>
+            </div>
+            <div class="scene-card-arrow">›</div>
+          </button>
+
+          <button type="button" class="scene-card scene-blue" id="openBlueEyes">
+            <div class="scene-card-icon">💙</div>
+            <div class="scene-card-body">
+              <div class="scene-card-title">Голубые глаза</div>
+              <div class="scene-card-desc">Космическое путешествие в ASCII-арте</div>
+            </div>
+            <div class="scene-card-arrow">›</div>
+          </button>
+        </div>
+
+        <!-- Волшебная печенька -->
+        <div class="glass-card extras-card">
+          <div class="extras-header">
+            <span>🥠 Печенька с сюрпризом</span>
+            <span class="extras-sub" id="cookieCountLabel">Открыто: 0</span>
+          </div>
+          <button type="button" class="cookie-box" id="cookieBtn">
+            <span class="cookie-emoji" id="cookieEmoji">🥠</span>
+            <span class="cookie-text" id="cookieText">Нажми на печеньку, чтобы получить милое послание или мини-задание ✨</span>
+          </button>
+        </div>
+
+        <!-- Мини-игра: Ловец сердечек -->
+        <div class="glass-card extras-card">
+          <div class="extras-header">
+            <span>💘 Поймай сердечки</span>
+            <span class="extras-sub" id="gameBestLabel">Рекорд: 0</span>
+          </div>
+          <div class="mini-game-hud">
+            <span>Очки: <strong id="gameScore">0</strong></span>
+            <span>Время: <strong id="gameTime">15</strong>с</span>
+          </div>
+          <div class="mini-game-arena" id="gameArena">
+            <div class="mini-game-overlay" id="gameOverlay">
+              <p id="gameOverlayText">Лови падающие сердечки 15 секунд!</p>
+              <button type="button" class="primary-btn compact-btn" id="gameStartBtn">🎮 Играть</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- === ВКЛАДКА 3: ДНЕВНИК И КАЛЕНДАРЬ === -->
+    <section class="tab-view" id="tabDiary" role="tabpanel" aria-labelledby="navDiary">
+      <div class="content">
+        <div class="diary-header-row">
+          <h2 class="section-title">📓 Наш дневник</h2>
+          <span class="sync-badge" id="syncBadge">⏳ Подключение...</span>
+        </div>
+        <p class="subtitle">Общие заметки, воспоминания и реакции</p>
+
+        <div class="glass-card diary-panel-card">
+          <div class="calendar-section" id="calendarSection">
+            <div class="calendar-header">
+              <button type="button" id="prevMonth" aria-label="Предыдущий месяц">‹</button>
+              <div class="calendar-month" id="calendarMonth">Месяц</div>
+              <button type="button" id="nextMonth" aria-label="Следующий месяц">›</button>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+            <div class="calendar-filter-bar" id="calendarFilterBar" style="display:none;">
+              <span id="calendarFilterText">Записи за день</span>
+              <button type="button" class="clear-filter-btn" id="clearDateFilterBtn">Показать все ×</button>
+            </div>
+          </div>
+
+          <div class="mood-picker" id="moodPicker" aria-label="Настроение записи">
+            <button type="button" class="mood-chip active" data-mood="❤️">❤️ Люблю</button>
+            <button type="button" class="mood-chip" data-mood="🥰">🥰 Нежность</button>
+            <button type="button" class="mood-chip" data-mood="✨">✨ Момент</button>
+            <button type="button" class="mood-chip" data-mood="🌙">🌙 Мысли</button>
+          </div>
+
+          <textarea id="diaryInput" class="diary-input" placeholder="Напиши что-нибудь тёплое..." maxlength="500" rows="3"></textarea>
+          <div class="diary-input-footer">
+            <span class="char-counter" id="diaryCharCount">0 / 500</span>
+            <button type="button" class="primary-btn compact-btn" id="diarySaveBtn">💾 Сохранить</button>
+          </div>
+
+          <div class="diary-list" id="diaryList"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Нижняя навигация (для удобства одной рукой на телефоне) -->
+  <nav class="tab-bar" id="tabBar" role="tablist" aria-label="Основные разделы">
+    <button type="button" class="tab-btn active" id="navHome" data-tab="tabHome" role="tab" aria-selected="true">
+      <span class="tab-icon">❤️</span>
+      <span class="tab-label">Мы</span>
+    </button>
+    <button type="button" class="tab-btn" id="navSurprises" data-tab="tabSurprises" role="tab" aria-selected="false">
+      <span class="tab-icon">✨</span>
+      <span class="tab-label">Сюрпризы</span>
+    </button>
+    <button type="button" class="tab-btn" id="navDiary" data-tab="tabDiary" role="tab" aria-selected="false">
+      <span class="tab-icon">📓</span>
+      <span class="tab-label">Дневник</span>
+    </button>
+  </nav>
+
+  <!-- === ВТОРАЯ СТРАНИЦА (ПЕСНЯ + ФОТО + ТЕКСТ) === -->
+  <div id="page2" class="fullscreen-screen" aria-hidden="true">
+    <button type="button" class="back-btn" id="backBtn" aria-label="Назад">←</button>
+    <div class="inner">
+      <div class="photo-frame" id="photoFrame" title="Нажми дважды 💫">
+        <img src="assets/photo1.jpg" alt="Наше фото" id="ourPhoto" loading="eager" decoding="async">
+        <span class="frame-heart h1">❤️</span>
+        <span class="frame-heart h2">💖</span>
+        <span class="frame-heart h3">❤️</span>
+        <span class="frame-heart h4">💖</span>
+        <span class="frame-heart h5">❤️</span>
+        <span class="frame-heart h6">💖</span>
+        <span class="frame-heart h7">❤️</span>
+        <span class="frame-heart h8">💖</span>
+      </div>
+
+      <h2 class="page2-title">Она — удача, я бегу за ней 💫</h2>
+
+      <div class="eq-bars" id="eqBars" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <div class="lyric-container" id="lyricContainer">
+        <p class="lyric-prev" id="lyricPrev"></p>
+        <p class="lyric-text" id="lyricText">♪ Вступление… ♪</p>
+        <p class="lyric-next" id="lyricNext"></p>
+      </div>
+
+      <div class="player-controls">
+        <div class="seek-row">
+          <span class="time-label-small" id="curTime">0:00</span>
+          <input type="range" id="seekRange" class="seek-range" min="0" max="100" step="0.1" value="0" aria-label="Перемотка трека">
+          <span class="time-label-small" id="durTime">0:00</span>
+        </div>
+        <div class="controls-row">
+          <button type="button" class="ctrl-btn" id="skipBackBtn" aria-label="Назад на 10 секунд">⏪</button>
+          <button type="button" class="ctrl-btn play-btn" id="playPauseBtn" aria-label="Пауза или воспроизведение">⏸️</button>
+          <button type="button" class="ctrl-btn" id="skipFwdBtn" aria-label="Вперёд на 10 секунд">⏩</button>
+          <button type="button" class="ctrl-btn" id="songVolBtn" aria-label="Звук трека">🔊</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- === СЕРДЦЕ ИЗ СЛОВ === -->
+  <div id="heartWordsScreen" class="fullscreen-screen" aria-hidden="true">
+    <button type="button" class="back-btn" id="heartWordsBack" aria-label="Назад">←</button>
+    <div class="canvas-hint" id="heartWordsHint">Коснись или проведи пальцем ✨</div>
+    <canvas id="heartCanvas"></canvas>
+  </div>
+
+  <!-- === ГОЛУБЫЕ ГЛАЗА === -->
+  <div id="blueEyesScreen" class="fullscreen-screen" aria-hidden="true">
+    <button type="button" class="blue-back-btn" id="blueEyesBack" aria-label="Назад">←</button>
+    <canvas id="blueAsciiCanvas"></canvas>
+    <div class="blue-hud" id="blueHud">
+      <div class="blue-progress-track">
+        <div class="blue-progress-fill" id="blueProgressFill"></div>
+      </div>
+      <div class="blue-hud-row">
+        <span id="blueTimeText">0:00 / 0:48</span>
+        <button type="button" class="blue-skip-btn" id="blueSkipBtn">В финал ›</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === ФИНАЛ ГОЛУБЫХ ГЛАЗ === -->
+  <div id="blueFinalScreen" class="fullscreen-screen" aria-hidden="true">
+    <div class="blue-final-heart">💙</div>
+    <h2 class="blue-final-title">Только твои глаза…</h2>
+    <p class="blue-final-text">
+      В них я вижу целый мир.<br>
+      Спасибо, что они смотрят на меня.<br>
+      <strong>Я люблю только твои голубые глаза</strong>
+    </p>
+    <button type="button" class="blue-final-btn" id="blueFinalHomeBtn">🏠 В главное меню</button>
+    <button type="button" class="blue-final-btn secondary" id="blueFinalReplayBtn">🔁 Посмотреть ещё раз</button>
+  </div>
+
+  <!-- === ФИНАЛЬНЫЙ ЭКРАН ДЛЯ ТЕБЯ === -->
+  <div class="final-screen" id="finalScreen" aria-hidden="true">
+    <div class="final-heart">❤️</div>
+    <h2 class="final-title">Ты — моя удача</h2>
+    <p class="final-text">
+      Я бегу за тобой каждый день.<br>
+      Спасибо, что ты рядом.<br>
+      <strong>Я люблю тебя ❤️</strong>
+    </p>
+    <button type="button" class="final-btn" id="replayBtn">🔁 Послушать ещё раз</button>
+    <button type="button" class="final-btn secondary" id="finalExitBtn">🚪 Выйти</button>
+  </div>
+
+  <!-- === МОДАЛЬНОЕ ОКНО: СТАТИСТИКА ОТНОШЕНИЙ === -->
+  <div class="sheet-backdrop" id="statsModal" aria-hidden="true">
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 id="statsTitle">📊 Наша любовь в цифрах</h3>
+        <button type="button" class="sheet-close" id="closeStatsBtn" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-box"><span class="stat-val" id="statTotalHours">0</span><span class="stat-lbl">Часов вместе</span></div>
+        <div class="stat-box"><span class="stat-val" id="statTotalMins">0</span><span class="stat-lbl">Минут счастья</span></div>
+        <div class="stat-box"><span class="stat-val" id="statTotalSecs">0</span><span class="stat-lbl">Секунд рядом</span></div>
+        <div class="stat-box"><span class="stat-val" id="statWeeks">0</span><span class="stat-lbl">Недель вместе</span></div>
+      </div>
+      <h4 class="sheet-subtitle">🗓️ Ближайшие даты</h4>
+      <div class="milestones-list" id="milestonesList"></div>
+    </div>
+  </div>
+
+  <!-- === КАСТОМНОЕ МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ / ВВОДА === -->
+  <div class="modal-backdrop" id="customModal" aria-hidden="true">
+    <div class="custom-dialog" role="dialog" aria-modal="true">
+      <h3 class="dialog-title" id="dialogTitle">Подтверждение</h3>
+      <p class="dialog-desc" id="dialogDesc"></p>
+      <input type="text" class="dialog-input" id="dialogInput" maxlength="80" style="display:none;" placeholder="Напиши идею...">
+      <div class="dialog-actions">
+        <button type="button" class="dialog-btn cancel" id="dialogCancel">Отмена</button>
+        <button type="button" class="dialog-btn confirm" id="dialogConfirm">Да</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- === УВЕДОМЛЕНИЯ (TOAST) === -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- === АУДИО === -->
+  <audio id="bgMusic" loop preload="none">
+    <source src="https://klopec.ru/sounds/2023-11/sound_125753.mp3" type="audio/mpeg">
+  </audio>
+
+  <audio id="songPlayer" preload="none" playsinline webkit-playsinline>
+    <source src="assets/music-love.mp3" type="audio/mpeg">
+  </audio>
+
+  <audio id="heartMusic" loop preload="none" playsinline webkit-playsinline>
+    <source src="assets/love_you.mp3" type="audio/mpeg">
+  </audio>
+
+  <audio id="blueMusic" preload="none" playsinline webkit-playsinline>
+    <source src="assets/blue_eyes.mp3" type="audio/mpeg">
+  </audio>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/extras.js"></script>
+  <script src="js/page2-player.js"></script>
+  <script src="js/heart-words.js"></script>
+  <script src="js/blue-eyes.js"></script>
+</body>
+</html>
